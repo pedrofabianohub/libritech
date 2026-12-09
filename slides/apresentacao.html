@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>LibriTech - Apresentacao</title>
+  <style>
+    @page { size: 13.333in 7.5in; margin: 0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Liberation Sans", Arial, sans-serif; color: #17345f; }
+    section {
+      width: 13.333in; height: 7.5in; padding: 0.72in 0.9in;
+      page-break-after: always; position: relative; overflow: hidden;
+      background: linear-gradient(135deg, #f8fbff 0%, #ffffff 70%);
+    }
+    section:last-child { page-break-after: auto; }
+    .bar { position: absolute; inset: 0 auto 0 0; width: 0.16in; background: #193b78; }
+    h1 { font-size: 34pt; margin: 0 0 0.28in; color: #183c7b; }
+    h2 { font-size: 25pt; margin: 0 0 0.28in; color: #183c7b; }
+    h3 { font-size: 17pt; margin: 0 0 0.12in; color: #2363a6; }
+    p, li { font-size: 17pt; line-height: 1.35; }
+    p { margin: 0.1in 0; }
+    ul { margin: 0.12in 0; padding-left: 0.34in; }
+    li { margin: 0.1in 0; }
+    .subtitle { font-size: 21pt; color: #415a7d; }
+    .tag { display: inline-block; margin-top: 0.28in; padding: 0.12in 0.22in;
+      color: #fff; background: #2363a6; border-radius: 0.08in; font-size: 14pt; }
+    .grid { display: flex; gap: 0.24in; margin-top: 0.2in; }
+    .card { flex: 1; background: #eef4fb; padding: 0.22in; border-left: 0.06in solid #3980bd; }
+    .card p, .card li { font-size: 14pt; }
+    .footer { position: absolute; bottom: 0.26in; left: 0.9in; color: #718198; font-size: 10pt; }
+    .number { position: absolute; bottom: 0.24in; right: 0.55in; color: #718198; font-size: 10pt; }
+    .cover { display: flex; flex-direction: column; justify-content: center; }
+    .cover h1 { font-size: 42pt; }
+    .cover .bar { width: 0.22in; }
+    .flow { font-size: 15pt; font-weight: bold; color: #245c93; padding: 0.15in 0.08in; background: #e8f1fb; }
+    .small { font-size: 13pt; color: #586d89; }
+  </style>
+</head>
+<body>
+  <section class="cover">
+    <div class="bar"></div>
+    <h1>LibriTech</h1>
+    <p class="subtitle">Sistema de Gestao Bibliotecaria</p>
+    <p>Projeto II — Banco de Dados Orientado a Objetos</p>
+    <p class="small">Integrantes: preencher com os nomes do grupo</p>
+    <span class="tag">Java Swing + MySQL 8.4 + Docker</span>
+    <div class="footer">Apresentacao do projeto | 2026</div><div class="number">01</div>
+  </section>
+  <section>
+    <div class="bar"></div>
+    <h2>Arquitetura da solucao</h2>
+    <p class="flow">JOptionPane → modelos POO → DAO/JDBC → contas de menor privilegio → MySQL</p>
+    <div class="grid">
+      <div class="card"><h3>Java</h3><ul><li>Usuario abstrato e subclasses Aluno/Funcionario</li><li>Livro e Emprestimo encapsulados</li><li>DAO usa PreparedStatement e procedures</li></ul></div>
+      <div class="card"><h3>Banco</h3><ul><li>MySQL 8.4 no Docker Compose</li><li>Regras criticas em procedures e triggers</li><li>Credenciais por papel, configuradas em .env</li></ul></div>
+      <div class="card"><h3>Interface</h3><ul><li>Perfil inicial e login MySQL</li><li>Menus distintos para aluno e funcionario</li><li>Erros de permissao apresentados ao usuario</li></ul></div>
+    </div>
+    <div class="footer">LibriTech | arquitetura</div><div class="number">02</div>
+  </section>
+  <section>
+    <div class="bar"></div>
+    <h2>Modelo e objetos SQL</h2>
+    <div class="grid">
+      <div class="card"><h3>Estrutura</h3><ul><li>Usuarios e Enderecos normalizados</li><li>Livros, Emprestimos e Multas</li><li>Log_Auditoria registra exclusoes</li></ul></div>
+      <div class="card"><h3>Views</h3><ul><li>vw_acervo_publico omite custo e nota fiscal</li><li>Atrasos e ranking de leitura</li><li>Dashboard financeiro restrito ao gerente</li></ul></div>
+    </div>
+    <p>Quatro triggers controlam horario comercial, auditoria, limite de tres emprestimos por aluno e estoque nao negativo.</p>
+    <p>Indices: titulo, usuario/data prevista e data prevista/devolucao; CPF ja possui indice UNIQUE.</p>
+    <div class="footer">LibriTech | modelo relacional e seguranca</div><div class="number">03</div>
+  </section>
+  <section>
+    <div class="bar"></div>
+    <h2>Transacoes e regras de negocio</h2>
+    <div class="grid">
+      <div class="card"><h3>Emprestimo</h3><p>Verifica multas pendentes e estoque, insere o emprestimo e decrementa estoque atomicamente.</p></div>
+      <div class="card"><h3>Cadastro</h3><p>Usuario e endereco sao gravados na mesma transacao; falha no endereco desfaz o usuario.</p></div>
+      <div class="card"><h3>Devolucao</h3><p>Calcula R$ 2,00 por dia de atraso, registra multa pendente e devolve uma unidade ao estoque.</p></div>
+    </div>
+    <p class="flow">Aluno: prazo polimorfico de 7 dias | Funcionario: prazo de 14 dias</p>
+    <p class="small">A renovacao acrescenta sete dias e e recusada se o exemplar estiver reservado.</p>
+    <div class="footer">LibriTech | procedures e transacoes</div><div class="number">04</div>
+  </section>
+  <section>
+    <div class="bar"></div>
+    <h2>Privilegios minimos</h2>
+    <div class="grid">
+      <div class="card"><h3>Gerente</h3><p>Acesso integral, multas, custos, auditoria e dump.</p></div>
+      <div class="card"><h3>Bibliotecario</h3><p>Acervo e operacao; sem custos financeiros e sem DELETE na auditoria.</p></div>
+      <div class="card"><h3>Estagiario</h3><p>View publica e procedure de emprestimo; DELETE em Livros explicitamente revogado.</p></div>
+      <div class="card"><h3>Aluno</h3><p>SELECT apenas na view publica e historico por procedure.</p></div>
+    </div>
+    <p class="flow">Teste de fogo: o estagiario ve “Excluir livro”, mas o MySQL nega o DELETE.</p>
+    <div class="footer">LibriTech | autorizacao no banco</div><div class="number">05</div>
+  </section>
+  <section>
+    <div class="bar"></div>
+    <h2>Desempenho: EXPLAIN</h2>
+    <div class="grid">
+      <div class="card"><h3>Antes</h3><p><code>WHERE titulo = ...</code></p><p>Sem indice de titulo, o plano pode apresentar <b>type=ALL</b>.</p></div>
+      <div class="card"><h3>Depois</h3><p>Com <code>idx_livros_titulo</code>, o acesso pode usar <b>type=ref</b>.</p><p>A demonstracao inclui FORCE INDEX porque o acervo exemplo e pequeno.</p></div>
+    </div>
+    <p class="small">A decisao automatica deve ser comparada com volume representativo; para poucas linhas, o otimizador pode preferir a leitura completa.</p>
+    <div class="footer">LibriTech | analise de consulta</div><div class="number">06</div>
+  </section>
+  <section>
+    <div class="bar"></div>
+    <h2>Roteiro da demonstracao</h2>
+    <ul>
+      <li>Consultar acervo como aluno e confirmar ausencia de preco de custo.</li>
+      <li>Emprestar e devolver; verificar prazo, estoque e multa por atraso.</li>
+      <li>Tentar o quarto emprestimo ativo e renovar exemplar reservado.</li>
+      <li>Como estagiario, tentar excluir um livro: acesso negado pelo MySQL.</li>
+      <li>Como gerente, excluir livro de teste e consultar Log_Auditoria.</li>
+      <li>Testar horario/atomicidade e comparar EXPLAIN antes e depois do indice.</li>
+    </ul>
+    <p class="tag">Entrega: codigo Java, scripts SQL, dump de dados e esta apresentacao</p>
+    <div class="footer">LibriTech | perguntas</div><div class="number">07</div>
+  </section>
+</body>
+</html>
