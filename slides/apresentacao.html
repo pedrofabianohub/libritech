@@ -49,7 +49,7 @@
   <section>
     <div class="bar"></div>
     <h2>Arquitetura da solucao</h2>
-    <p class="flow">JOptionPane → modelos POO → DAO/JDBC → contas de menor privilegio → MySQL</p>
+    <p class="flow">JOptionPane → Service/Model → DAO/JDBC → MySQL com privilegios por conta</p>
     <div class="grid">
       <div class="card"><h3>Java</h3><ul><li>Usuario abstrato e subclasses Aluno/Funcionario</li><li>Livro e Emprestimo encapsulados</li><li>DAO usa PreparedStatement e procedures</li></ul></div>
       <div class="card"><h3>Banco</h3><ul><li>MySQL 8.4 no Docker Compose</li><li>Regras criticas em procedures e triggers</li><li>Credenciais por papel, configuradas em .env</li></ul></div>
@@ -72,12 +72,12 @@
     <div class="bar"></div>
     <h2>Transacoes e regras de negocio</h2>
     <div class="grid">
-      <div class="card"><h3>Emprestimo</h3><p>Verifica multas pendentes e estoque, insere o emprestimo e decrementa estoque atomicamente.</p></div>
+      <div class="card"><h3>Emprestimo</h3><p>Verifica multas ou atrasos e estoque, insere o emprestimo e decrementa estoque atomicamente.</p></div>
       <div class="card"><h3>Cadastro</h3><p>Usuario e endereco sao gravados na mesma transacao; falha no endereco desfaz o usuario.</p></div>
       <div class="card"><h3>Devolucao</h3><p>Calcula R$ 2,00 por dia de atraso, registra multa pendente e devolve uma unidade ao estoque.</p></div>
     </div>
     <p class="flow">Aluno: prazo polimorfico de 7 dias | Funcionario: prazo de 14 dias</p>
-    <p class="small">A renovacao acrescenta sete dias e e recusada se o exemplar estiver reservado.</p>
+    <p class="small">A renovacao acrescenta sete dias e e recusada se houver reserva ativa de outro usuario.</p>
     <div class="footer">LibriTech | procedures e transacoes</div><div class="number">04</div>
   </section>
   <section>
@@ -96,8 +96,8 @@
     <div class="bar"></div>
     <h2>Desempenho: EXPLAIN</h2>
     <div class="grid">
-      <div class="card"><h3>Antes</h3><p><code>WHERE titulo = ...</code></p><p>Sem indice de titulo, o plano pode apresentar <b>type=ALL</b>.</p></div>
-      <div class="card"><h3>Depois</h3><p>Com <code>idx_livros_titulo</code>, o acesso pode usar <b>type=ref</b>.</p><p>A demonstracao inclui FORCE INDEX porque o acervo exemplo e pequeno.</p></div>
+      <div class="card"><h3>Antes</h3><p><code>WHERE titulo = ...</code></p><p>MySQL 8.4: <b>type=ALL</b>, <b>key=NULL</b>, <b>rows=4</b>.</p></div>
+      <div class="card"><h3>Depois</h3><p>Com <code>idx_livros_titulo</code>: <b>type=ref</b>, <b>key=idx_livros_titulo</b>, <b>rows=1</b>.</p><p>Resultado medido com quatro livros, sem FORCE INDEX.</p></div>
     </div>
     <p class="small">A decisao automatica deve ser comparada com volume representativo; para poucas linhas, o otimizador pode preferir a leitura completa.</p>
     <div class="footer">LibriTech | analise de consulta</div><div class="number">06</div>

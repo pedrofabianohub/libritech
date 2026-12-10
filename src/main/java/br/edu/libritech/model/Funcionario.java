@@ -5,6 +5,10 @@ public final class Funcionario extends Usuario {
         super(id, nome, cpf, login, senha);
     }
 
+    public Funcionario(int id) {
+        super(id);
+    }
+
     @Override
     public int getDiasPrazoEmprestimo() {
         return 14;

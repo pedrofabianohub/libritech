@@ -1,8 +1,9 @@
 # LibriTech — Sistema de Gestao Bibliotecaria
 
 Projeto didatico Java 21 + MySQL 8.4, com interface Swing via `JOptionPane`.
-O banco e iniciado pelo Docker Compose; as credenciais das quatro contas de aplicacao
-sao definidas fora do codigo, em `.env`.
+O banco e iniciado pelo Docker Compose com fuso horario `-03:00`, alinhado a
+`America/Fortaleza`; as credenciais das quatro contas de aplicacao sao definidas
+fora do codigo, em `.env`.
 
 ## Iniciar o banco
 
@@ -20,6 +21,19 @@ Os scripts em `sql/01_schema.sql`, `sql/02_objects.sql`, `sql/03_seed.sql` e
 recriar um banco de teste do zero, `docker compose down -v` apaga os dados persistidos.
 Nao execute esse comando se precisar manter os dados.
 
+Para atualizar um volume criado por uma versao anterior, sem apagar os dados, execute
+uma unica vez:
+
+```sh
+docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=socket -uroot' < sql/06_upgrade_existing.sql
+docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=socket -uroot' < sql/02_objects.sql
+docker compose exec -T db sh /docker-entrypoint-initdb.d/04_create-users.sh
+```
+
+O primeiro comando persiste o fuso horario, adiciona a associacao da conta de aluno
+e a tabela de reservas, e converte o hash de demonstracao antigo, sem recriar o
+volume. Nao execute o arquivo de upgrade mais de uma vez.
+
 Contas criadas:
 
 | Conta | Permissao |
@@ -27,13 +41,17 @@ Contas criadas:
 | `usr_gerente` | Administracao do schema, dados financeiros, auditoria e backup |
 | `usr_bibliotecario` | Operacao; nao pode apagar a auditoria nem consultar preco de custo |
 | `usr_estagiario` | Consulta do acervo e execucao do procedimento de emprestimo; DELETE em Livros revogado |
-| `usr_aluno` | Apenas view publica e historico via procedure |
+| `usr_aluno` | Apenas view publica e historico proprio via procedure |
 
 O nome de usuario e a senha digitados no login Swing sao credenciais MySQL, nao
-credenciais de aplicacao. O programa nunca contem senhas de banco fixas. O MySQL
-armazena apenas um papel comum `usr_aluno`, portanto a identificacao do aluno para
-consultar historico e solicitada na tela; em um sistema real, cada pessoa precisaria
-de identidade propria no banco ou de um mecanismo de autenticacao de aplicacao.
+credenciais de aplicacao. O programa nunca contem senhas de banco fixas. O menu
+confere o perfil escolhido com a conta autenticada pelo MySQL. A conta `usr_aluno`
+e associada ao registro de demonstracao Ana por `Usuarios.usuario_banco`; a procedure
+de historico nao recebe um ID e nao permite escolher outro aluno. Como as credenciais
+`usr_aluno` sao compartilhadas no exercicio, isso representa um unico aluno de
+demonstracao. Para separar varios alunos em uso real, cada um precisaria de uma conta
+MySQL individual (com os mesmos privilegios de leitura) ou de uma autenticacao de
+aplicacao que associe identidades de forma confiavel.
 
 ## Iniciar a aplicacao
 
@@ -50,33 +68,39 @@ DB_URL='jdbc:mysql://127.0.0.1:3306/db_libritech?serverTimezone=America/Fortalez
 ```
 
 O menu de funcionario e igual para os tres papeis; operacoes nao autorizadas sao
-rejeitadas pelo MySQL. O menu de relatorios tenta consultar views especificas. O backup usa `mysqldump`
-dentro do container do banco, sem expor senhas em argumentos de processo, e pede o
-caminho de destino; somente `usr_gerente` gera o dump integral.
+rejeitadas pelo MySQL. O backup usa `mysqldump` dentro do container, autenticando com
+a mesma conta e senha informadas no login. A credencial vai por entrada padrao para
+um arquivo temporario protegido, nao por argumento de processo; o dump so substitui
+o destino escolhido se o comando terminar com sucesso. O MySQL permite o backup
+integral apenas para `usr_gerente`.
 
 ## Estrutura e operacoes SQL
 
-- `sql/01_schema.sql`: tabelas, chaves, restricoes e indices de integridade.
+- `database/Conexao`: abre JDBC com as credenciais informadas.
+- `view`: menus Swing; `service`: coordenacao de casos de uso; `dao`: JDBC;
+  `model`: entidades e prazos polimorficos.
+- `sql/01_schema.sql`: tabelas, chaves, restricoes e tabela de reservas.
 - `sql/02_objects.sql`: gatilhos, views e procedures. Alem das quatro procedures
-  pedidas, inclui devolucao transacional e historico para suportar os menus.
+  pedidas, inclui devolucao transacional, consulta do tipo de usuario e historico
+  associado a conta MySQL autenticada.
 - `sql/03_seed.sql`: registros ficticios para demonstracao.
-- `sql/dump_dados_teste.sql`: exportacao somente dos dados de demonstracao; requer
-  que o schema ja tenha sido criado.
-- `sql/04_performance.sql`: roteiro de `EXPLAIN` antes/depois e tres indices de busca.
+- `sql/dump_dados_teste.sql`: carga alternativa com emprestimos demonstrativos.
+  Importe depois de `01_schema.sql` e antes de `02_objects.sql`, em vez de `03_seed.sql`,
+  para que os triggers nao apliquem novamente as baixas de estoque.
+- `sql/04_performance.sql`: EXPLAIN real antes/depois do indice por titulo e outros
+  dois indices de busca. Execute uma vez em uma base de demonstracao.
 - `sql/05_tests.sql`: chamadas orientadas para validar atomicidade e demais cenarios.
+- `sql/06_upgrade_existing.sql`: migracao unica de volumes de versoes anteriores.
 - `slides/apresentacao.pdf`: apresentacao pronta; `slides/apresentacao.html` e sua
   origem editavel. Substitua o campo de integrantes pelos nomes do grupo.
 
-Para demonstrar `EXPLAIN`, rode primeiro:
-
-```sql
-EXPLAIN SELECT id_livro, titulo FROM Livros WHERE titulo = 'Estruturas de Dados';
-```
-
-Depois execute `sql/04_performance.sql`. O script inclui uma consulta `EXPLAIN` com
-`FORCE INDEX` para tornar `ref` visivel mesmo no pequeno conjunto de exemplo. Compare
-tambem sem essa dica: com poucos registros o otimizador pode continuar preferindo
-`ALL`; em producao a escolha deve ser medida com volume representativo.
+`sql/04_performance.sql` exibe as linhas reais do EXPLAIN antes e depois do indice,
+sem presumir que o otimizador escolhera `ref`: com poucos registros ele pode preferir
+`ALL`. Compare `type`, `key` e `rows` nos resultados gerados pelo MySQL.
+Na execucao realizada neste volume (quatro livros), a busca por titulo passou de
+`type=ALL`, `key=NULL`, `rows=4` para `type=ref`,
+`key=idx_livros_titulo`, `rows=1`. Esse e um resultado observado neste conjunto,
+nao uma garantia para outras quantidades ou distribuicoes de dados.
 
 ## Cenários de seguranca para a apresentacao
 
@@ -85,12 +109,16 @@ tambem sem essa dica: com poucos registros o otimizador pode continuar preferind
   no script de provisionamento para deixar a regra explicita).
 - Como `usr_aluno`, `vw_acervo_publico` nao inclui `preco_custo` nem `nota_fiscal`;
   um `SELECT` direto em `Livros` nao e concedido.
+- Para testar renovacao, crie em `Reservas` uma reserva `ATIVA` para outro usuario
+  e o livro do emprestimo; a procedure consulta essa relacao, nao um texto de status.
 - Como `usr_gerente`, exclua um livro sem emprestimos e consulte `Log_Auditoria`.
-- A procedure de emprestimo calcula o prazo em Java usando o tipo concreto (`Aluno`
-  ou `Funcionario`), e o banco controla atomicidade, limite, estoque e multas.
+- A procedure de emprestimo consulta o tipo do usuario por uma rotina com privilegio
+  restrito. O Java calcula 7/14 dias polimorficamente e o MySQL valida o prazo,
+  atomicidade, limite e estoque.
+- Para emprestimo, "pendencia" significa multa nao paga ou emprestimo ativo vencido.
 - Para simular o horario fora do expediente sem alterar o relogio do container,
-  rode numa sessao MySQL: `SET timestamp=UNIX_TIMESTAMP('2026-12-09 22:00:00');`
-  seguido por um `UPDATE Livros ...`; o trigger deve falhar. Restaure com
+  rode numa sessao MySQL: `SET timestamp=UNIX_TIMESTAMP(CONCAT(CURRENT_DATE, ' 22:00:00'));`
+  seguido por `UPDATE Livros SET status=status WHERE id_livro=1`; o trigger deve falhar. Restaure com
   `SET timestamp=0`.
 
 Os dados de exemplo e senhas sao exclusivamente para demonstracao; configure

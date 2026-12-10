@@ -5,6 +5,10 @@ public final class Aluno extends Usuario {
         super(id, nome, cpf, login, senha);
     }
 
+    public Aluno(int id) {
+        super(id);
+    }
+
     @Override
     public int getDiasPrazoEmprestimo() {
         return 7;

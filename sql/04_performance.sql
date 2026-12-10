@@ -1,17 +1,19 @@
 USE db_libritech;
 
--- Antes do indice: execute EXPLAIN SELECT id_livro, titulo FROM Livros WHERE titulo = 'Estruturas de Dados';
--- Espera-se type=ALL na tabela Livros em um acervo de tamanho suficiente.
--- O indice por prefixo atende buscas por titulo sem indexar toda a coluna VARCHAR.
-CREATE INDEX idx_livros_titulo ON Livros (titulo(100));
--- Depois: repita a consulta acima; espera-se type=ref.
--- FORCE INDEX deixa a demonstracao didatica repetivel mesmo com poucos registros;
--- em producao, compare tambem sem a dica para observar a decisao do otimizador.
-EXPLAIN SELECT id_livro, titulo FROM Livros FORCE INDEX (idx_livros_titulo)
-WHERE titulo = 'Estruturas de Dados';
+-- Execute uma vez em uma base de demonstracao. Compare type, key e rows nos dois resultados.
+-- O resultado depende do volume real e da decisao do otimizador; nao se presume uma melhoria.
+EXPLAIN SELECT id_livro, titulo FROM Livros WHERE titulo = 'Estruturas de Dados';
 
--- CPF ja possui indice UNIQUE, essencial para localizar usuarios por CPF no login.
--- Este indice acelera a busca de emprestimos ativos por usuario (historico e limite).
+-- Busca por titulo, usada na localizacao de itens do acervo.
+CREATE INDEX idx_livros_titulo ON Livros (titulo(100));
+EXPLAIN SELECT id_livro, titulo FROM Livros WHERE titulo = 'Estruturas de Dados';
+
+-- Emprestimos por usuario e prazo sao usados no historico e na checagem de atraso.
 CREATE INDEX idx_emprestimos_usuario_prevista ON Emprestimos (id_usuario_fk, data_prevista);
--- Este indice acelera relatorios de emprestimos pendentes/atrasados.
+-- Relatorios de atraso filtram por data prevista e ausencia de devolucao.
 CREATE INDEX idx_emprestimos_prevista_devolucao ON Emprestimos (data_prevista, data_devolucao);
+
+EXPLAIN SELECT id_emprestimo FROM Emprestimos
+WHERE id_usuario_fk = 1 AND data_prevista >= CURRENT_DATE;
+EXPLAIN SELECT id_emprestimo FROM Emprestimos
+WHERE data_prevista < CURRENT_DATE AND data_devolucao IS NULL;

@@ -1,6 +1,12 @@
 USE db_libritech;
 DELIMITER $$
 
+DROP TRIGGER IF EXISTS trg_trava_horario_comercial_insert$$
+DROP TRIGGER IF EXISTS trg_trava_horario_comercial_update$$
+DROP TRIGGER IF EXISTS trg_auditoria_delecao$$
+DROP TRIGGER IF EXISTS trg_limite_emprestimos$$
+DROP TRIGGER IF EXISTS trg_preventiva_estoque$$
+
 CREATE TRIGGER trg_trava_horario_comercial_insert
 BEFORE INSERT ON Livros
 FOR EACH ROW
@@ -65,11 +71,11 @@ BEGIN
     END IF;
 END$$
 
-CREATE VIEW vw_acervo_publico AS
+CREATE OR REPLACE VIEW vw_acervo_publico AS
 SELECT id_livro, titulo, autor, isbn, quantidade_estoque, status
 FROM Livros;
 
-CREATE VIEW vw_livros_atrasados AS
+CREATE OR REPLACE VIEW vw_livros_atrasados AS
 SELECT e.id_emprestimo, e.id_usuario_fk, u.nome, u.email, e.id_livro_fk,
        l.titulo, e.data_prevista, DATEDIFF(CURRENT_DATE, e.data_prevista) AS dias_atraso
 FROM Emprestimos e
@@ -77,7 +83,7 @@ JOIN Usuarios u ON u.id_usuario = e.id_usuario_fk
 JOIN Livros l ON l.id_livro = e.id_livro_fk
 WHERE e.data_devolucao IS NULL AND e.data_prevista < CURRENT_DATE;
 
-CREATE VIEW vw_ranking_leitura AS
+CREATE OR REPLACE VIEW vw_ranking_leitura AS
 SELECT l.id_livro, l.titulo, l.autor, COUNT(e.id_emprestimo) AS total_emprestimos
 FROM Livros l
 LEFT JOIN Emprestimos e ON e.id_livro_fk = l.id_livro
@@ -85,10 +91,18 @@ GROUP BY l.id_livro, l.titulo, l.autor
 ORDER BY total_emprestimos DESC, l.titulo
 LIMIT 10;
 
-CREATE VIEW vw_dashboard_financeiro AS
+CREATE OR REPLACE VIEW vw_dashboard_financeiro AS
 SELECT COALESCE(SUM(CASE WHEN pago = TRUE THEN valor ELSE 0 END), 0.00) AS total_multas_arrecadadas,
        COALESCE(SUM(CASE WHEN pago = FALSE THEN valor ELSE 0 END), 0.00) AS total_multas_pendentes
 FROM Multas;
+
+DROP PROCEDURE IF EXISTS sp_transacao_emprestimo$$
+DROP PROCEDURE IF EXISTS sp_renovar_emprestimo$$
+DROP PROCEDURE IF EXISTS sp_calcular_multa$$
+DROP PROCEDURE IF EXISTS sp_transacao_cadastro_completo$$
+DROP PROCEDURE IF EXISTS sp_transacao_devolucao$$
+DROP PROCEDURE IF EXISTS sp_historico_usuario$$
+DROP PROCEDURE IF EXISTS sp_obter_tipo_usuario$$
 
 CREATE PROCEDURE sp_transacao_emprestimo(
     IN p_id_usuario INT,
@@ -99,7 +113,9 @@ SQL SECURITY DEFINER
 BEGIN
     DECLARE v_estoque INT;
     DECLARE v_pendencias INT DEFAULT 0;
+    DECLARE v_atrasados INT DEFAULT 0;
     DECLARE v_user_tipo VARCHAR(20);
+    DECLARE v_prazo_dias INT;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
@@ -108,18 +124,29 @@ BEGIN
 
     START TRANSACTION;
     SELECT tipo INTO v_user_tipo FROM Usuarios WHERE id_usuario = p_id_usuario FOR UPDATE;
+    IF v_user_tipo IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Usuario nao encontrado';
+    END IF;
+    SET v_prazo_dias = IF(v_user_tipo = 'ALUNO', 7, 14);
     SELECT COUNT(*) INTO v_pendencias FROM Multas m
       JOIN Emprestimos e ON e.id_emprestimo = m.id_emprestimo_fk
       WHERE e.id_usuario_fk = p_id_usuario AND m.pago = FALSE;
+    SELECT COUNT(*) INTO v_atrasados
+      FROM Emprestimos
+      WHERE id_usuario_fk = p_id_usuario
+        AND data_devolucao IS NULL
+        AND data_prevista < CURRENT_DATE;
+    SET v_pendencias = v_pendencias + v_atrasados;
     IF v_pendencias > 0 THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Usuario possui multas pendentes';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Usuario possui pendencias de emprestimo ou multa';
     END IF;
     SELECT quantidade_estoque INTO v_estoque FROM Livros WHERE id_livro = p_id_livro FOR UPDATE;
     IF v_estoque IS NULL OR v_estoque <= 0 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Livro indisponivel ou sem estoque';
     END IF;
-    IF p_data_prevista <= CURRENT_DATE THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data prevista deve ser futura';
+    IF p_data_prevista IS NULL
+       OR p_data_prevista <> DATE_ADD(CURRENT_DATE, INTERVAL v_prazo_dias DAY) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Data prevista invalida para o tipo de usuario';
     END IF;
     INSERT INTO Emprestimos (id_usuario_fk, id_livro_fk, data_prevista)
     VALUES (p_id_usuario, p_id_livro, p_data_prevista);
@@ -131,20 +158,29 @@ SQL SECURITY DEFINER
 BEGIN
     DECLARE v_data_prevista DATE;
     DECLARE v_id_livro INT;
-    DECLARE v_status VARCHAR(20);
+    DECLARE v_id_usuario INT;
+    DECLARE v_reservas INT DEFAULT 0;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
         RESIGNAL;
     END;
     START TRANSACTION;
-    SELECT e.data_prevista, e.id_livro_fk, l.status
-      INTO v_data_prevista, v_id_livro, v_status
+    SELECT e.data_prevista, e.id_livro_fk, e.id_usuario_fk
+      INTO v_data_prevista, v_id_livro, v_id_usuario
       FROM Emprestimos e JOIN Livros l ON l.id_livro = e.id_livro_fk
       WHERE e.id_emprestimo = p_id_emprestimo AND e.data_devolucao IS NULL
       FOR UPDATE;
-    IF v_status = 'RESERVADO' THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Renovacao negada: livro reservado';
+    IF v_id_livro IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Emprestimo ativo nao encontrado';
+    END IF;
+    SELECT COUNT(*) INTO v_reservas
+      FROM Reservas
+      WHERE id_livro_fk = v_id_livro
+        AND id_usuario_fk <> v_id_usuario
+        AND status = 'ATIVA';
+    IF v_reservas > 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Renovacao negada: livro reservado por outro usuario';
     END IF;
     UPDATE Emprestimos
        SET data_prevista = DATE_ADD(GREATEST(v_data_prevista, CURRENT_DATE), INTERVAL 7 DAY)
@@ -157,8 +193,12 @@ SQL SECURITY DEFINER
 BEGIN
     DECLARE v_data_prevista DATE;
     DECLARE v_data_devolucao DATETIME;
+    SET p_valor_multa = NULL;
     SELECT data_prevista, data_devolucao INTO v_data_prevista, v_data_devolucao
       FROM Emprestimos WHERE id_emprestimo = p_id_emprestimo;
+    IF v_data_prevista IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Emprestimo nao encontrado';
+    END IF;
     SET p_valor_multa = GREATEST(DATEDIFF(COALESCE(DATE(v_data_devolucao), CURRENT_DATE), v_data_prevista), 0) * 2.00;
 END$$
 
@@ -183,7 +223,7 @@ BEGIN
     END;
     START TRANSACTION;
     INSERT INTO Usuarios (nome, cpf, email, senha, tipo)
-    VALUES (p_nome, p_cpf, p_email, p_senha, p_tipo);
+    VALUES (p_nome, p_cpf, p_email, SHA2(p_senha, 256), p_tipo);
     SET v_id_usuario = LAST_INSERT_ID();
     INSERT INTO Enderecos (logradouro, bairro, cidade, uf, id_usuario_fk)
     VALUES (p_logradouro, p_bairro, p_cidade, p_uf, v_id_usuario);
@@ -204,6 +244,9 @@ BEGIN
     START TRANSACTION;
     SELECT id_livro_fk, data_prevista INTO v_id_livro, v_data_prevista
       FROM Emprestimos WHERE id_emprestimo = p_id_emprestimo AND data_devolucao IS NULL FOR UPDATE;
+    IF v_id_livro IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Emprestimo ativo nao encontrado';
+    END IF;
     SET v_valor_multa = GREATEST(DATEDIFF(CURRENT_DATE, v_data_prevista), 0) * 2.00;
     UPDATE Emprestimos SET data_devolucao = CURRENT_TIMESTAMP
       WHERE id_emprestimo = p_id_emprestimo AND data_devolucao IS NULL;
@@ -217,12 +260,30 @@ BEGIN
     COMMIT;
 END$$
 
-CREATE PROCEDURE sp_historico_usuario(IN p_id_usuario INT)
+CREATE PROCEDURE sp_obter_tipo_usuario(IN p_id_usuario INT, OUT p_tipo VARCHAR(20))
 SQL SECURITY DEFINER
 BEGIN
+    SET p_tipo = NULL;
+    SELECT tipo INTO p_tipo FROM Usuarios WHERE id_usuario = p_id_usuario;
+    IF p_tipo IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Usuario nao encontrado';
+    END IF;
+END$$
+
+CREATE PROCEDURE sp_historico_usuario()
+SQL SECURITY DEFINER
+BEGIN
+    DECLARE v_id_usuario INT DEFAULT NULL;
+    SELECT id_usuario INTO v_id_usuario
+      FROM Usuarios
+      WHERE usuario_banco = SUBSTRING_INDEX(USER(), '@', 1)
+        AND tipo = 'ALUNO';
+    IF v_id_usuario IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Conta MySQL sem aluno associado';
+    END IF;
     SELECT e.id_emprestimo, l.titulo, e.data_saida, e.data_prevista, e.data_devolucao
     FROM Emprestimos e JOIN Livros l ON l.id_livro = e.id_livro_fk
-    WHERE e.id_usuario_fk = p_id_usuario
+    WHERE e.id_usuario_fk = v_id_usuario
     ORDER BY e.data_saida DESC;
 END$$
 

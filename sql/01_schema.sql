@@ -8,6 +8,7 @@ CREATE TABLE Usuarios (
     email VARCHAR(180) NOT NULL UNIQUE,
     senha VARCHAR(255) NOT NULL,
     tipo ENUM('ALUNO', 'GERENTE', 'BIBLIOTECARIO', 'ESTAGIARIO') NOT NULL,
+    usuario_banco VARCHAR(80) NULL UNIQUE,
     criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -48,6 +49,19 @@ CREATE TABLE Emprestimos (
         REFERENCES Livros(id_livro) ON DELETE RESTRICT,
     INDEX idx_emprestimos_usuario_ativo (id_usuario_fk, data_devolucao),
     INDEX idx_emprestimos_livro_ativo (id_livro_fk, data_devolucao)
+) ENGINE=InnoDB;
+
+CREATE TABLE Reservas (
+    id_reserva INT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario_fk INT NOT NULL,
+    id_livro_fk INT NOT NULL,
+    data_reserva DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    status ENUM('ATIVA', 'CANCELADA', 'ATENDIDA') NOT NULL DEFAULT 'ATIVA',
+    CONSTRAINT fk_reserva_usuario FOREIGN KEY (id_usuario_fk)
+        REFERENCES Usuarios(id_usuario) ON DELETE RESTRICT,
+    CONSTRAINT fk_reserva_livro FOREIGN KEY (id_livro_fk)
+        REFERENCES Livros(id_livro) ON DELETE RESTRICT,
+    INDEX idx_reservas_livro_status_usuario (id_livro_fk, status, id_usuario_fk)
 ) ENGINE=InnoDB;
 
 CREATE TABLE Multas (

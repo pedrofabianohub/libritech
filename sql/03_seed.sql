@@ -1,10 +1,10 @@
 USE db_libritech;
 
-INSERT INTO Usuarios (nome, cpf, email, senha, tipo) VALUES
-('Ana Exemplo', '11111111111', 'ana.aluna@example.edu', 'hash-demo-substituir', 'ALUNO'),
-('Bruno Bibliotecario', '22222222222', 'bruno.biblioteca@example.edu', 'hash-demo-substituir', 'BIBLIOTECARIO'),
-('Carla Estagiaria', '33333333333', 'carla.estagio@example.edu', 'hash-demo-substituir', 'ESTAGIARIO'),
-('Daniel Gerente', '44444444444', 'daniel.gerente@example.edu', 'hash-demo-substituir', 'GERENTE');
+INSERT INTO Usuarios (nome, cpf, email, senha, tipo, usuario_banco) VALUES
+('Ana Exemplo', '11111111111', 'ana.aluna@example.edu', SHA2('demo-nao-utilizar', 256), 'ALUNO', 'usr_aluno'),
+('Bruno Bibliotecario', '22222222222', 'bruno.biblioteca@example.edu', SHA2('demo-nao-utilizar', 256), 'BIBLIOTECARIO', NULL),
+('Carla Estagiaria', '33333333333', 'carla.estagio@example.edu', SHA2('demo-nao-utilizar', 256), 'ESTAGIARIO', NULL),
+('Daniel Gerente', '44444444444', 'daniel.gerente@example.edu', SHA2('demo-nao-utilizar', 256), 'GERENTE', NULL);
 
 INSERT INTO Enderecos (logradouro, bairro, cidade, uf, id_usuario_fk) VALUES
 ('Rua das Acacias, 100', 'Centro', 'Campina Grande', 'PB', 1),

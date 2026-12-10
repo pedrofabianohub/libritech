@@ -15,6 +15,10 @@ public abstract class Usuario {
         setSenha(senha);
     }
 
+    protected Usuario(int id) {
+        setId(id);
+    }
+
     public abstract int getDiasPrazoEmprestimo();
 
     public int getId() {

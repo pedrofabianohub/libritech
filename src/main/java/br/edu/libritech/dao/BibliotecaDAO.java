@@ -24,28 +24,31 @@ public final class BibliotecaDAO {
     }
 
     public Usuario buscarUsuarioEmprestimo(int idUsuario) throws SQLException {
-        String sql = "SELECT id_usuario, nome, cpf, email, tipo, senha FROM Usuarios WHERE id_usuario = ?";
-        try (PreparedStatement stmt = conexao.prepareStatement(sql)) {
+        try (CallableStatement stmt = conexao.prepareCall("{CALL sp_obter_tipo_usuario(?, ?)}")) {
             stmt.setInt(1, idUsuario);
-            try (ResultSet rs = stmt.executeQuery()) {
-                if (!rs.next()) throw new SQLException("Usuario nao encontrado.");
-                String tipo = rs.getString("tipo");
-                if ("ALUNO".equals(tipo)) {
-                    return new Aluno(rs.getInt("id_usuario"), rs.getString("nome"), rs.getString("cpf"),
-                            rs.getString("email"), rs.getString("senha"));
-                }
-                return new Funcionario(rs.getInt("id_usuario"), rs.getString("nome"), rs.getString("cpf"),
-                        rs.getString("email"), rs.getString("senha"));
-            }
+            stmt.registerOutParameter(2, Types.VARCHAR);
+            stmt.execute();
+            return switch (stmt.getString(2)) {
+                case "ALUNO" -> new Aluno(idUsuario);
+                case "GERENTE", "BIBLIOTECARIO", "ESTAGIARIO" -> new Funcionario(idUsuario);
+                default -> throw new SQLException("Tipo de usuario sem prazo de emprestimo configurado.");
+            };
         }
     }
 
-    public void realizarEmprestimo(int idUsuario, int idLivro, int diasPrazo) throws SQLException {
-        LocalDate vencimento = LocalDate.now().plusDays(diasPrazo);
+    public LocalDate dataAtualBanco() throws SQLException {
+        try (PreparedStatement stmt = conexao.prepareStatement("SELECT CURRENT_DATE");
+             ResultSet rs = stmt.executeQuery()) {
+            if (!rs.next()) throw new SQLException("Nao foi possivel consultar a data do banco.");
+            return rs.getDate(1).toLocalDate();
+        }
+    }
+
+    public void realizarEmprestimo(int idUsuario, int idLivro, LocalDate dataPrevista) throws SQLException {
         try (CallableStatement stmt = conexao.prepareCall("{CALL sp_transacao_emprestimo(?, ?, ?)}")) {
             stmt.setInt(1, idUsuario);
             stmt.setInt(2, idLivro);
-            stmt.setDate(3, Date.valueOf(vencimento));
+            stmt.setDate(3, Date.valueOf(dataPrevista));
             stmt.execute();
         }
     }
@@ -73,10 +76,9 @@ public final class BibliotecaDAO {
         }
     }
 
-    public List<String> historico(int idUsuario) throws SQLException {
+    public List<String> historico() throws SQLException {
         List<String> linhas = new ArrayList<>();
-        try (CallableStatement stmt = conexao.prepareCall("{CALL sp_historico_usuario(?)}")) {
-            stmt.setInt(1, idUsuario);
+        try (CallableStatement stmt = conexao.prepareCall("{CALL sp_historico_usuario()}")) {
             boolean temResultado = stmt.execute();
             while (temResultado) {
                 try (ResultSet rs = stmt.getResultSet()) {

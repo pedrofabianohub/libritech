@@ -18,7 +18,12 @@ public final class LivroDAO {
 
     public List<String> consultarAcervo() throws SQLException {
         List<String> livros = new ArrayList<>();
-        String sql = "SELECT id_livro, titulo, autor, quantidade_estoque, status FROM vw_acervo_publico ORDER BY titulo";
+        String sql = """
+                SELECT id_livro, titulo, autor, quantidade_estoque, status
+                FROM vw_acervo_publico
+                WHERE quantidade_estoque > 0
+                ORDER BY titulo
+                """;
         try (PreparedStatement stmt = conexao.prepareStatement(sql);
              ResultSet rs = stmt.executeQuery()) {
             while (rs.next()) {

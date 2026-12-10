@@ -1,4 +1,4 @@
-package br.edu.libritech;
+package br.edu.libritech.database;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
